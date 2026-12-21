@@ -1,0 +1,10 @@
+{
+  "name": "g2-canvas",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Canvas: blank G2 receiver for agent-pushed views (hub module + renderer)",
+  "dependencies": {
+    "@napi-rs/canvas": "^1.2.1"
+  }
+}

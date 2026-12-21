@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Guitar Tabs</title>
+<style>
+  :root { color-scheme: dark; --bg:#0b0f0c; --card:#141a16; --line:#26302a; --fg:#e8efe9; --dim:#8a978d; --acc:#3ddc84; }
+  * { box-sizing: border-box; }
+  body { margin:0; padding:16px 14px 48px; background:var(--bg); color:var(--fg); font:16px/1.4 -apple-system, system-ui, sans-serif; }
+  h1 { font-size:20px; margin:0 0 2px; } h2 { font-size:13px; text-transform:uppercase; letter-spacing:.08em; color:var(--dim); margin:22px 0 8px; }
+  .sub { color:var(--dim); font-size:13px; margin-bottom:12px; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:12px; }
+  #mirror { font:11px/1.35 ui-monospace, Menlo, monospace; color:var(--acc); white-space:pre; overflow-x:auto; min-height:150px; margin:0; }
+  .row { display:flex; gap:8px; align-items:center; flex-wrap:wrap; }
+  button { font:inherit; color:var(--fg); background:#1d2620; border:1px solid var(--line); border-radius:10px; padding:10px 14px; min-height:44px; }
+  button.primary { background:var(--acc); color:#04140a; border-color:var(--acc); font-weight:600; }
+  button.small { padding:6px 10px; min-height:36px; font-size:14px; }
+  button:active { opacity:.7; }
+  .grow { flex:1; }
+  ul { list-style:none; margin:0; padding:0; }
+  li { display:flex; align-items:center; gap:8px; padding:10px 4px; border-bottom:1px solid var(--line); }
+  li:last-child { border-bottom:0; }
+  li .t { flex:1; min-width:0; } li .t b { display:block; font-weight:600; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  li .t span { color:var(--dim); font-size:13px; } li.on b { color:var(--acc); }
+  input[type=text], textarea { width:100%; font:inherit; color:var(--fg); background:#0f1411; border:1px solid var(--line); border-radius:10px; padding:10px; }
+  textarea { font:12px/1.3 ui-monospace, Menlo, monospace; min-height:220px; white-space:pre; overflow:auto; }
+  label.chk { display:flex; gap:10px; align-items:flex-start; padding:8px 0; } label.chk small { display:block; color:var(--dim); }
+  .hint { color:var(--dim); font-size:13px; margin-top:8px; } code { color:var(--acc); }
+  #status { font-size:13px; color:var(--dim); }
+</style>
+</head>
+<body>
+  <h1>Guitar Tabs</h1>
+  <div class="sub" id="status">Starting...</div>
+
+  <div class="card"><pre id="mirror"></pre></div>
+  <div class="row" style="margin-top:10px">
+    <button id="prev" aria-label="Nudge back">&#9664;</button>
+    <button id="play" class="primary grow">Play</button>
+    <button id="next" aria-label="Nudge forward">&#9654;</button>
+  </div>
+  <div class="row" style="margin-top:8px">
+    <button id="slower" class="small">Slower</button>
+    <div id="tempo" class="grow" style="text-align:center;color:var(--dim)"></div>
+    <button id="faster" class="small">Faster</button>
+    <button id="back" class="small">Songs</button>
+  </div>
+
+  <h2>Search Ultimate Guitar</h2>
+  <div class="card">
+    <div class="row"><input id="q" type="text" class="grow" placeholder="Song name (or hold on the glasses and say it)" autocomplete="off" style="flex:1;width:auto"><button id="go" class="primary">Search</button></div>
+    <div class="hint" id="searchMsg"></div>
+    <ul id="results"></ul>
+  </div>
+
+  <h2>Songs</h2>
+  <div class="card"><ul id="songs"></ul></div>
+  <div class="row" style="margin-top:10px"><button id="new" class="grow">Add a tab</button></div>
+
+  <div id="editor" hidden>
+    <h2 id="edTitle">New tab</h2>
+    <div class="card">
+      <input id="fTitle" type="text" placeholder="Title" autocomplete="off">
+      <div style="height:8px"></div>
+      <input id="fArtist" type="text" placeholder="Artist (optional)" autocomplete="off">
+      <div style="height:8px"></div>
+      <textarea id="fText" spellcheck="false" autocapitalize="off" autocomplete="off" placeholder="Paste a tab or chord sheet here"></textarea>
+      <div class="hint">Paste plain-text tab (six string lines) or chords over lyrics; <code>[G]inline</code> chords work too.
+        Optional first lines: <code>BPM: 96</code>, <code>Time: 3/4</code>, <code>Capo: 2</code>, <code>LineBeats: 8</code> (beats per lyric line).
+        Section names go in brackets on their own line: <code>[Chorus]</code>.</div>
+      <div class="row" style="margin-top:10px">
+        <button id="save" class="primary grow">Save</button>
+        <button id="cancel">Cancel</button>
+        <button id="del" hidden>Delete</button>
+      </div>
+    </div>
+  </div>
+
+  <h2>Options</h2>
+  <div class="card">
+    <label class="chk"><input id="oCount" type="checkbox"><span>Count-in<small>One bar of count before scrolling starts from the top.</small></span></label>
+    <label class="chk"><input id="oHead" type="checkbox"><span>Playhead<small>A marker that moves across the tab on the beat.</small></span></label>
+    <label class="chk"><input id="oLoop" type="checkbox"><span>Loop<small>Start again from the top at the end.</small></span></label>
+    <label class="chk"><input id="oKeep" type="checkbox"><span>Keep-alive<small>Turn on if scrolling stalls while the phone is locked.</small></span></label>
+  </div>
+
+  <h2>Voice search</h2>
+  <div class="card">
+    <div class="hint" id="pairState" style="margin-top:0"></div>
+    <div id="pairForm">
+      <div class="hint">Searches go through your Mac mini. With Tailscale on, the app connects by itself; tap Connect to try again. Only if that fails, a 6-digit code is shown in the Claude app on the glasses to type here.</div>
+      <div style="height:8px"></div>
+      <input id="hub" type="text" autocomplete="off" autocapitalize="off">
+      <div class="row" style="margin-top:8px"><button id="pair" class="grow">Connect</button></div>
+      <div class="row" id="codeRow" hidden style="margin-top:8px"><input id="code" type="text" inputmode="numeric" placeholder="6-digit code" style="flex:1;width:auto"><button id="finish" class="primary">Finish pairing</button></div>
+    </div>
+    <div class="hint" id="pairErr" style="color:#ff8a80"></div>
+    <div class="row" style="margin-top:8px"><button id="forget" class="small" hidden>Forget pairing</button></div>
+  </div>
+
+  <h2>On the glasses</h2>
+  <div class="card hint" style="margin-top:0">
+    Song list: swipe to pick, tap to open, <b>hold and say a song name</b> to search, double tap to exit.<br>
+    Results: swipe to pick, tap to load (it is saved to your songs), double tap to go back.<br>
+    Player: tap to pause or resume, swipe forward/back to nudge one line or tab system, hold for speed (swipe +/- 5%, double tap = 100%, tap when done). Speed is remembered per song.
+  </div>
+  <script type="module" src="/src/main.ts"></script>
+</body>
+</html>

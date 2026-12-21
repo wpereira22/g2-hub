@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Dashboard</title>
+<style>
+  /* Even-app look, dark: calm surfaces, one bright control, generous spacing, details tucked away. */
+  :root { color-scheme: dark; --bg:#0f1012; --card:#1a1b1e; --card2:#232428; --fg:#f2f2f3; --dim:#8b8d93; --line:#2a2b30; --ok:#4bb956; --bad:#ff6b5e; --r:14px; }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  body { margin:0; padding:28px 20px calc(40px + env(safe-area-inset-bottom)); background:var(--bg); color:var(--fg);
+         font:16px/1.45 -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, sans-serif; letter-spacing:-0.01em; }
+  h1 { font-size:28px; font-weight:400; letter-spacing:-0.03em; margin:0; }
+  .status { display:flex; align-items:center; gap:8px; color:var(--dim); font-size:15px; margin:6px 0 28px; }
+  .dot { width:8px; height:8px; border-radius:50%; background:var(--dim); flex:none; }
+  .dot.ok { background:var(--ok); } .dot.bad { background:var(--bad); }
+  .card { background:var(--card); border-radius:var(--r); padding:20px; margin-bottom:14px; }
+  .card h2 { font-size:19px; font-weight:400; margin:0 0 6px; letter-spacing:-0.02em; }
+  .card p { margin:0; color:var(--dim); font-size:15px; }
+  ol { margin:14px 0 18px; padding-left:20px; color:var(--dim); font-size:15px; } ol li { margin:4px 0; } ol b { color:var(--fg); font-weight:500; }
+  button { font:inherit; color:var(--fg); background:var(--card2); border:0; border-radius:12px; min-height:56px; padding:0 16px; width:100%; }
+  button.primary { background:var(--fg); color:#111; font-weight:500; }
+  button:active { opacity:.65; } button:disabled { opacity:.35; }
+  #controls { margin-bottom:14px; }
+  .pad { display:grid; grid-template-columns:1fr 1.4fr 1fr; gap:10px; }
+  .pad button { min-height:72px; font-size:17px; }
+  .pad button[aria-label] { font-size:32px; font-weight:300; }
+  .pad .wide { grid-column:1 / -1; min-height:52px; font-size:15px; color:var(--dim); }
+  input { width:100%; font:inherit; color:var(--fg); background:var(--card2); border:0; border-radius:12px; padding:14px; outline:none; }
+  #code { font-size:28px; letter-spacing:.35em; text-align:center; margin:4px 0 12px; }
+  .msg { font-size:14px; color:var(--dim); margin-top:12px; min-height:1px; } .msg.err { color:var(--bad); }
+  details { background:var(--card); border-radius:var(--r); margin-bottom:14px; }
+  summary { list-style:none; cursor:pointer; padding:18px 20px; display:flex; justify-content:space-between; align-items:center; color:var(--dim); font-size:15px; }
+  summary::-webkit-details-marker { display:none; }
+  summary::after { content:""; width:8px; height:8px; border-right:1.5px solid var(--dim); border-bottom:1.5px solid var(--dim); transform:rotate(45deg); margin-top:-4px; transition:transform .2s; }
+  details[open] summary::after { transform:rotate(-135deg); margin-top:4px; }
+  .inner { padding:0 20px 20px; }
+  #mirror { font:12px/1.5 -apple-system, system-ui, sans-serif; color:#7ee08a; background:#000; border-radius:10px; padding:12px; white-space:pre; overflow-x:auto; margin:0; min-height:120px; }
+  .rows { font-size:14px; } .rows div { display:flex; justify-content:space-between; gap:16px; padding:9px 0; border-bottom:1px solid var(--line); }
+  .rows div:last-child { border-bottom:0; } .rows span:first-child { color:var(--dim); } .rows span:last-child { text-align:right; }
+  .label { font-size:13px; color:var(--dim); margin:14px 0 6px; }
+  .quiet { background:none; color:var(--bad); min-height:44px; margin-top:12px; }
+  [hidden] { display:none !important; }
+</style>
+</head>
+<body>
+  <h1>Dashboard</h1>
+  <div class="status"><span id="dot" class="dot"></span><span id="status">Starting...</span></div>
+
+  <!-- Unpaired: one clear card -->
+  <section id="setupCard" class="card" hidden>
+    <h2>One-time setup</h2>
+    <p>1. Turn on Tailscale on this phone.<br>2. Keep Dashboard open: it pairs by itself in a few seconds.<br>3. Then you can turn Tailscale off; Dashboard works on any network.</p>
+    <button id="setupNow" class="primary">Try now</button>
+    <div id="setupWhy" class="msg"></div>
+  </section>
+  <section id="pairCard" class="card" hidden>
+    <h2>Pair with your hub</h2>
+    <p>One time only. Your phone needs Tailscale on.</p>
+    <ol>
+      <li>Open <b>Claude</b> on your glasses.</li>
+      <li>Tap <b>Show code</b> below.</li>
+      <li>Type the 6-digit code from your glasses.</li>
+    </ol>
+    <button id="pair" class="primary">Show code</button>
+    <div id="codeRow" hidden>
+      <div class="label">Code from your glasses</div>
+      <input id="code" type="text" inputmode="numeric" maxlength="7" placeholder="000000" autocomplete="one-time-code">
+      <button id="finish" class="primary">Pair</button>
+    </div>
+    <div id="pairMsg" class="msg"></div>
+  </section>
+
+  <!-- Paired: a few large controls -->
+  <section id="controls" hidden>
+    <div class="pad">
+      <button id="up" aria-label="Previous">&lsaquo;</button>
+      <button id="tap" class="primary">Select</button>
+      <button id="down" aria-label="Next">&rsaquo;</button>
+      <button id="back" class="wide">Back</button>
+    </div>
+  </section>
+
+  <details id="preview">
+    <summary>What your glasses show</summary>
+    <div class="inner"><pre id="mirror"></pre></div>
+  </details>
+
+  <details>
+    <summary>How to use it</summary>
+    <div class="inner rows">
+      <div><span>Swipe</span><span>Next or previous</span></div>
+      <div><span>Tap</span><span>Open or choose</span></div>
+      <div><span>Double tap</span><span>Back</span></div>
+      <div><span>Hold</span><span>On Tabs: say a song name, then let go</span></div>
+      <div><span>In a song</span><span>Tap starts and stops the scroll (or follows your singing). Swipe changes speed, or moves the sheet when stopped.</span></div>
+      <div><span>In a list</span><span>Swipe moves the highlight, tap opens, double tap goes back.</span></div>
+      <div><span>Tap and hold</span><span>Menu</span></div>
+    </div>
+  </details>
+
+  <details>
+    <summary>Details</summary>
+    <div class="inner">
+      <div class="rows">
+        <div><span>Connection</span><span id="detConn"></span></div>
+        <div><span>Version</span><span id="detBuild"></span></div>
+      </div>
+      <div class="label">Hub address</div>
+      <input id="hub" type="text" autocomplete="off" spellcheck="false" autocapitalize="off">
+      <button id="forget" class="quiet" hidden>Forget pairing</button>
+    </div>
+  </details>
+  <script type="module" src="./src/main.ts"></script>
+</body>
+</html>

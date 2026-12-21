@@ -1,0 +1,19 @@
+# secrets and local state
+.env
+.env.*
+!.env.example
+*.pre-*
+*.bak*
+.test-token
+watchdog/state.json
+# installs and builds
+node_modules
+dist
+*.ehpk
+__pycache__
+.DS_Store
+.claude/
+# renderer previews written by bridge/canvas/render/preview.mjs
+bridge/canvas/render*/_preview/
+# written by the hub each time it starts
+bridge/mcp-config.json

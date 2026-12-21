@@ -1,0 +1,4 @@
+{
+  "list": ["tabs", "notes"],
+  "tabs": { "follow": true }
+}

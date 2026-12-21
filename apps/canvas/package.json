@@ -1,0 +1,20 @@
+{
+  "name": "g2-canvas",
+  "version": "0.3.1",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite --host 127.0.0.1 --port 5213 --strictPort",
+    "build": "tsc --noEmit && vite build && node scripts/inline.mjs",
+    "pack": "evenhub pack app.json dist -o canvas.ehpk",
+    "icon": "node tools/icon.mjs"
+  },
+  "devDependencies": {
+    "@evenrealities/even_hub_sdk": "^0.0.16",
+    "@evenrealities/evenhub-cli": "^0.2.0",
+    "@evenrealities/evenhub-simulator": "^0.9.5",
+    "pngjs": "^7.0.0",
+    "typescript": "^7.0.2",
+    "vite": "^8.4.1"
+  }
+}

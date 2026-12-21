@@ -1,0 +1,11 @@
+<!doctype html><html><body><script type="module">
+import { waitForEvenAppBridge } from '@evenrealities/even_hub_sdk';
+const bridge = await waitForEvenAppBridge();
+const mk = (content) => ({ containerTotalNum: 1, textObject: [{ xPosition: 0, yPosition: 0, width: 576, height: 288, containerID: 1, containerName: 'm', content, isEventCapture: 1, paddingLength: 0, borderWidth: 0 }] });
+const r = await bridge.createStartUpPageContainer(mk('ready'));
+console.log('MEASURE create', r);
+window.show = async (content) => { const ok = await bridge.rebuildPageContainer(mk(content)); console.log('MEASURE shown', ok); };
+let last = '';
+const pull = async () => { try { const t = await (await fetch('http://127.0.0.1:5198/?' + Date.now())).text(); if (t !== last) { last = t; await window.show(t); } } catch (e) { console.log('MEASURE err', String(e)); } };
+bridge.onEvenHubEvent(() => pull());
+</script></body></html>

@@ -1,0 +1,26 @@
+{
+  "name": "g2-tabs",
+  "version": "1.0.0",
+  "description": "",
+  "main": "index.js",
+  "scripts": {
+    "test": "node tools/paste-test.ts",
+    "dev": "vite",
+    "build": "tsc && vite build",
+    "pack": "npm run build && evenhub pack app.json dist -o guitar-tabs.ehpk",
+    "sim": "evenhub-simulator http://127.0.0.1:5199/ --automation-port 9898"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "module",
+  "devDependencies": {
+    "@evenrealities/even_hub_sdk": "^0.0.16",
+    "@evenrealities/evenhub-cli": "^0.2.0",
+    "@evenrealities/evenhub-simulator": "^0.9.5",
+    "pngjs": "^7.0.0",
+    "typescript": "^7.0.2",
+    "vite": "^8.4.1"
+  },
+  "private": true
+}

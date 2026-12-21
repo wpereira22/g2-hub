@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Canvas</title>
+<style>
+  /* Even-app look, dark: calm surfaces, generous spacing, details tucked away. */
+  :root { color-scheme: dark; --bg:#0f1012; --card:#1a1b1e; --card2:#232428; --fg:#f2f2f3; --dim:#8b8d93; --line:#2a2b30; --ok:#4bb956; --bad:#ff6b5e; --r:14px; }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  body { margin:0; padding:28px 20px calc(40px + env(safe-area-inset-bottom)); background:var(--bg); color:var(--fg);
+         font:16px/1.45 -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, sans-serif; letter-spacing:-0.01em; }
+  h1 { font-size:28px; font-weight:400; letter-spacing:-0.03em; margin:0; }
+  .status { display:flex; align-items:center; gap:8px; color:var(--dim); font-size:15px; margin:6px 0 28px; }
+  .dot { width:8px; height:8px; border-radius:50%; background:var(--dim); flex:none; }
+  .dot.ok { background:var(--ok); } .dot.bad { background:var(--bad); }
+  .card { background:var(--card); border-radius:var(--r); padding:20px; margin-bottom:14px; }
+  .card p { margin:0; color:var(--dim); font-size:15px; }
+  details { background:var(--card); border-radius:var(--r); margin-bottom:14px; }
+  summary { list-style:none; cursor:pointer; padding:18px 20px; display:flex; justify-content:space-between; align-items:center; color:var(--dim); font-size:15px; }
+  summary::-webkit-details-marker { display:none; }
+  summary::after { content:""; width:8px; height:8px; border-right:1.5px solid var(--dim); border-bottom:1.5px solid var(--dim); transform:rotate(45deg); margin-top:-4px; transition:transform .2s; }
+  details[open] summary::after { transform:rotate(-135deg); margin-top:4px; }
+  .inner { padding:0 20px 20px; }
+  #mirror { font:12px/1.5 -apple-system, system-ui, sans-serif; color:#7ee08a; background:#000; border-radius:10px; padding:12px; white-space:pre-wrap; overflow-x:auto; margin:0; min-height:120px; }
+  .rows { font-size:14px; } .rows div { display:flex; justify-content:space-between; gap:16px; padding:9px 0; border-bottom:1px solid var(--line); }
+  .rows div:last-child { border-bottom:0; } .rows span:first-child { color:var(--dim); } .rows span:last-child { text-align:right; word-break:break-all; }
+  .label { font-size:13px; color:var(--dim); margin:12px 0 0; }
+</style>
+</head>
+<body>
+  <h1>Canvas</h1>
+  <div class="status"><span id="dot" class="dot"></span><span id="status">Starting...</span></div>
+
+  <section class="card">
+    <p>Claude sends cards, pictures, charts, lists and status to your glasses. The newest shows first; up to 20 stay in history, and anything sent while your glasses are off shows as new next time.</p>
+  </section>
+
+  <details>
+    <summary>What your glasses show</summary>
+    <div class="inner"><pre id="mirror"></pre><div class="label">Screen: <span id="viewKey"></span></div></div>
+  </details>
+
+  <details>
+    <summary>How to use it</summary>
+    <div class="inner rows">
+      <div><span>Swipe</span><span>Pages. At the first or last page, swipe again for the newer or older item</span></div>
+      <div><span>Tap</span><span>Hide or show</span></div>
+      <div><span>Double tap</span><span>Newest. Again to close</span></div>
+      <div><span>Menu</span><span>Newest · Next new · Hide · Gestures · Mark all seen · Where am I</span></div>
+      <div><span>Hold</span><span>Not used by Canvas (left to the system / Even AI)</span></div>
+      <div><span>Reopen</span><span>Canvas comes back on the card and page you left</span></div>
+    </div>
+  </details>
+
+  <details>
+    <summary>Details</summary>
+    <div class="inner rows">
+      <div><span>Connection</span><span id="detConn"></span></div>
+      <div><span>Running in</span><span id="detBridge"></span></div>
+      <div><span>Version</span><span id="detBuild"></span></div>
+    </div>
+  </details>
+  <script type="module" src="./src/main.ts"></script>
+</body>
+</html>

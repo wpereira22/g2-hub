@@ -2,7 +2,7 @@
 //   canvas_message  - simple: a quick message or card, optionally with choices (approve / decline ...)
 //   canvas_artifact - a document laid out like good markdown: headings, paragraphs, lists, tables, charts, pictures
 //   canvas_app      - a mini app as a declarative spec (screens of lists, steps with timers, details, confirms)
-//   canvas_app_result - read (or wait for) the choices the wearer made in a message or app, or the boxes he ticked in a list or checklist
+//   canvas_app_result - read (or wait for) the choices the wearer made in a message or app, or the boxes they ticked in a list or checklist
 // Everything is data: no code, no URLs opened on the glasses. Pictures are fetched once by the hub at push time.
 // The Dashboard draws them with its glass layout engine; the Canvas app shows a plain version.
 import { ToolError } from './tools.mjs';
@@ -34,7 +34,7 @@ const one = (o, keys, where) => { const extra = Object.keys(o).filter((k) => !ke
 const BLOCK_TYPES = ['h1', 'h2', 'p', 'bullets', 'numbered', 'checklist', 'quote', 'callout', 'kv', 'table', 'chart', 'number', 'image', 'divider'];
 const blockSchema = {
   type: 'object', required: ['type'], additionalProperties: false,
-  description: 'One block. h1/h2/p/quote/callout: {text}. bullets/numbered: {items:[string]}. checklist: {items:[{text,done}]} (the wearer can tick these on the Dashboard; ticks are saved on the item, read with canvas_app_result {id}; use only for things he can actually tick off). kv: {items:[{key,value}]}. table: {columns:[string], rows:[[string]]}. chart: {chart:"bar"|"line"|"sparkline", series:[{name?,values:[number],labels?:[string]}], unit?, title?, caption?}. number: {value, label?, unit?, delta?, trend?:"up"|"down"|"flat", spark?:[number], caption?}. image: {source: http(s) or data: URL, title?, caption?, mode?:"photo"|"bitmap"|"flat"|"edge", fit?:"contain"|"cover", invert?}. divider: {}.',
+  description: 'One block. h1/h2/p/quote/callout: {text}. bullets/numbered: {items:[string]}. checklist: {items:[{text,done}]} (the wearer can tick these on the Dashboard; ticks are saved on the item, read with canvas_app_result {id}; use only for things they can actually tick off). kv: {items:[{key,value}]}. table: {columns:[string], rows:[[string]]}. chart: {chart:"bar"|"line"|"sparkline", series:[{name?,values:[number],labels?:[string]}], unit?, title?, caption?}. number: {value, label?, unit?, delta?, trend?:"up"|"down"|"flat", spark?:[number], caption?}. image: {source: http(s) or data: URL, title?, caption?, mode?:"photo"|"bitmap"|"flat"|"edge", fit?:"contain"|"cover", invert?}. divider: {}.',
   properties: {
     type: { type: 'string', enum: BLOCK_TYPES },
     text: { type: 'string' }, title: { type: 'string' }, caption: { type: 'string' },
@@ -51,11 +51,11 @@ const actionProps = {
 const choiceSchema = { type: 'object', required: ['label'], additionalProperties: false, properties: { label: { type: 'string', maxLength: DCAP.label }, id: { type: 'string', maxLength: DCAP.id, description: 'Choice id (default: the label).' }, risky: { type: 'boolean', description: 'True for anything that changes the real world in a way that matters (unlock, pay, delete, send). The agent must still get the wearer\'s spoken yes before acting.' } } };
 const replyProp = { type: 'string', enum: ['poll', 'claude-mini'], description: 'How the wearer\'s choices reach the agent: "poll" (default; read them with canvas_app_result, which can wait) or "claude-mini" (also forwarded as a new turn to a local voice agent, when the Dashboard is wired to one; that agent is not part of this repository).' };
 
-const NOTE = 'Shown on the wearer\'s Even Realities G2 glasses (576x288 green monochrome) in the Dashboard app\'s Inbox, drawn as glass panels with his gestures (swipe = move, tap = choose, double tap = back). It never jumps onto the screen while he is reading: it waits in the Inbox with a small "new" badge. Text is shown verbatim and never executed.';
+const NOTE = 'Shown on the wearer\'s Even Realities G2 glasses (576x288 green monochrome) in the Dashboard app\'s Inbox, drawn as glass panels with their gestures (swipe = move, tap = choose, double tap = back). It never jumps onto the screen while they are reading: it waits in the Inbox with a small "new" badge. Text is shown verbatim and never executed.';
 
 export const DELIVER_TOOLS = [
   { name: 'canvas_message', title: 'Send a quick message',
-    description: `Simple delivery: a short message or card for the wearer's glasses, optionally with up to ${DCAP.choices} choices he can tap (for example Approve / Decline). Use for anything that fits in a few lines. Choices come back as the wearer's choice via canvas_app_result (or as a local voice agent turn with reply:"claude-mini"); a tapped choice is NOT a spoken yes, so anything risky still needs his spoken yes. ${NOTE}`,
+    description: `Simple delivery: a short message or card for the wearer's glasses, optionally with up to ${DCAP.choices} choices they can tap (for example Approve / Decline). Use for anything that fits in a few lines. Choices come back as the wearer's choice via canvas_app_result (or as a local voice agent turn with reply:"claude-mini"); a tapped choice is NOT a spoken yes, so anything risky still needs his spoken yes. ${NOTE}`,
     inputSchema: { type: 'object', additionalProperties: false, required: ['text'], properties: {
       title: { type: 'string', maxLength: DCAP.title }, text: { type: 'string', maxLength: DCAP.text, description: 'Plain text, newlines kept.' },
       tone: { type: 'string', enum: ['info', 'ok', 'warn', 'error', 'question'], description: 'Shown as a small word in the corner.' },
@@ -70,10 +70,10 @@ export const DELIVER_TOOLS = [
   { name: 'canvas_app', title: 'Send a mini app',
     description: `Mini app delivery: a small interactive app described as data (no code) that the Dashboard runs on the wearer's glasses. Screens: `
       + `list {items:[{label, value?, sub?, go?|choice?}]} (scrollable; sub shows under the list for the selected row), `
-      + `steps {steps:[{text, timer?: seconds, image?: URL}], done?: {label, go?|choice?}} (one step per page; tap starts that step's timer; timers keep running while he browses; no sound), `
+      + `steps {steps:[{text, timer?: seconds, image?: URL}], done?: {label, go?|choice?}} (one step per page; tap starts that step's timer; timers keep running while they browse; no sound), `
       + `detail {blocks:[...same blocks as canvas_artifact], buttons?:[{label, go?|choice?}]}, `
       + `timer {seconds, label?}, `
-      + `confirm {text, yes:{label, choice}, no:{label, choice}, risky?} (risky: the agent must still get his spoken yes). `
+      + `confirm {text, yes:{label, choice}, no:{label, choice}, risky?} (risky: the agent must still get their spoken yes). `
       + `Each screen needs an id; "start" names the first screen (default: the first). go:"back" returns. Every choice is recorded and reaches you as the wearer's choice: read it with canvas_app_result (it can wait), or with reply:"claude-mini" it is also forwarded to a local voice agent when one is wired up. `
       + `Examples: a step-by-step cooking helper with timers; nearby places as a list with detail screens; an approve/decline flow. Up to ${DCAP.screens} screens and ${DCAP.pics} pictures. ${NOTE}`,
     inputSchema: { type: 'object', additionalProperties: false, required: ['screens'], properties: {

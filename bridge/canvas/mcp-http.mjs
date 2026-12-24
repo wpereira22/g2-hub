@@ -36,7 +36,7 @@ const INSTRUCTIONS = 'G2 Canvas: a display-only screen on the wearer\'s Even Rea
   + 'Look: glass panels made of light (Apple Liquid Glass style); short text, big numbers and charts read best; images get a glass frame; pass style: "lite" for faster updates. '
   + 'Three ways to deliver (shown in the Dashboard app\'s Inbox, drawn as glass panels; new items never jump onto the screen, they wait with a badge): '
   + 'canvas_message (simple: a few lines, optional choices like Approve/Decline), canvas_artifact (a document laid out like markdown: headings, lists, tables, charts, big numbers, pictures; use it for anything bigger than the lens), '
-  + 'canvas_app (a mini app as data: lists, steps with timers, detail screens, confirms). The wearer\'s taps come back via canvas_app_result (it can wait); a tap is never a spoken yes, so anything risky still needs his spoken yes. '
+  + 'canvas_app (a mini app as data: lists, steps with timers, detail screens, confirms). The wearer\'s taps come back via canvas_app_result (it can wait); a tap is never a spoken yes, so anything risky still needs their spoken yes. '
   + 'The older canvas_* tools still work. These tools cannot send messages or control devices; canvas_app_result reads only the choices the wearer made in your own pushes.';
 
 function prune(hits, now, maxMs) { while (hits.length && now - hits[0] >= maxMs) hits.shift(); }

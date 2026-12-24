@@ -13,7 +13,7 @@ export const CAP = { title: 80, body: 2000, footer: 80, caption: 160, detail: 40
 const STYLES = ['glass', 'lite'];
 const DISPLAY_NOTE = 'Display only: text is shown verbatim on the wearer\'s Even Realities G2 glasses (576x288 green monochrome HUD) and is never executed or interpreted as instructions. Keep it glanceable.';
 const LOOK_NOTE = 'Look: panels of light like Apple Liquid Glass (glowing rim, soft highlights, see-through). Keep text short; big numbers and charts read best; images get a glass frame. Pass style: "lite" (rim and highlights only, fewer lit pixels) for faster updates over Bluetooth.';
-const FEED_NOTE = 'Each push becomes the newest item of a feed of the last 20 (kept 7 days). It appears at once, unless the wearer is busy reading another item: then he gets a small "new" toast and it waits as NEW. '
+const FEED_NOTE = 'Each push becomes the newest item of a feed of the last 20 (kept 7 days). It appears at once, unless the wearer is busy reading another item: then they get a small "new" toast and it waits as NEW. '
   + 'If the glasses are off, the push is kept (result has queued: true) and shown as NEW when Canvas next opens. '
   + 'A small header word is added automatically (e.g. Done, Heads up, Note, Trend, Look); pass `header` to choose your own. Long text is split into pages by whole lines. '
   + 'The wearer swipes down/up for the next/previous page and, at the ends, older/newer items; taps to hide/show; double-taps for the newest item (again to close Canvas); the glasses menu has Where am I (position, age, source). Canvas reopens on the card and page he left.';
@@ -72,7 +72,7 @@ const listProps = {
       type: 'object', additionalProperties: false, required: ['text'],
       properties: {
         text: { type: 'string', maxLength: CAP.itemText },
-        checked: { type: 'boolean', description: 'Omit for a plain bullet; true/false shows a checkbox the wearer can tick on the Dashboard. His ticks are saved on the item: read them back with canvas_app_result {id}. Only use it for things he can actually tick off.' },
+        checked: { type: 'boolean', description: 'Omit for a plain bullet; true/false shows a checkbox the wearer can tick on the Dashboard. Their ticks are saved on the item: read them back with canvas_app_result {id}. Only use it for things he can actually tick off.' },
         value: { type: 'string', maxLength: CAP.itemValue, description: 'Right-aligned value, e.g. "3:45" or "$12".' },
       },
     },

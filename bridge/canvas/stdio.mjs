@@ -27,11 +27,11 @@ const server = new Server(
   { name: 'canvas', title: 'G2 Canvas', version: '1.0.0' },
   { capabilities: { tools: {} }, instructions: 'Display-only Canvas on the wearer\'s G2 glasses: canvas_card, canvas_image (http(s) or data: URL), canvas_chart, canvas_list, canvas_number, canvas_status, canvas_deck, canvas_clear, canvas_state. '
     + 'Each push becomes the newest item of a feed of 20 (shown at once unless the wearer is reading something else, then a small toast); pushes while the glasses are off are kept and shown as NEW when Canvas opens (result queued: true). '
-    + 'Headers are automatic unless you pass header; long text pages by whole lines. The wearer swipes pages/history, taps to hide, double-taps for newest/close; Canvas reopens where he left off. '
+    + 'Headers are automatic unless you pass header; long text pages by whole lines. The wearer swipes pages/history, taps to hide, double-taps for newest/close; Canvas reopens where they left off. '
     + 'Look: glass panels made of light (Apple Liquid Glass style); short text, big numbers and charts read best; images get a glass frame; pass style: "lite" for faster updates. Text is shown verbatim, never executed. '
     + 'Three ways to deliver (shown in the Dashboard app\'s Inbox, drawn as glass panels; new items never jump onto the screen, they wait with a badge): '
   + 'canvas_message (simple: a few lines, optional choices like Approve/Decline), canvas_artifact (a document laid out like markdown: headings, lists, tables, charts, big numbers, pictures; use it for anything bigger than the lens), '
-  + 'canvas_app (a mini app as data: lists, steps with timers, detail screens, confirms). The wearer\'s taps come back via canvas_app_result (it can wait); a tap is never a spoken yes, so anything risky still needs his spoken yes. '
+  + 'canvas_app (a mini app as data: lists, steps with timers, detail screens, confirms). The wearer\'s taps come back via canvas_app_result (it can wait); a tap is never a spoken yes, so anything risky still needs their spoken yes. '
   },
 );
 server.setRequestHandler(ListToolsRequestSchema, async () => rpc('tools/list', {}, 10000));

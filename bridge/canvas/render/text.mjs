@@ -1,4 +1,4 @@
-// Untrusted text -> plain display text. Native (firmware) text uses Home World's textfit
+// Untrusted text -> plain display text. Native (firmware) text uses the hub's textfit
 // (firmware-accurate widths, wrapping, glyph whitelist); image-drawn text gets a wider but still
 // conservative set (Latin-1 + a few symbols the system fonts carry). Nothing is ever interpreted:
 // no markup, no escapes, no links. Control characters are dropped.

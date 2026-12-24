@@ -12,7 +12,7 @@ the private tailnet and Tailscale Funnel for the two things that must be public.
 |---|---|---|
 | `/glasses?app=dashboard` (WebSocket) | internet, optional | an app token marked `"public": true`, sent in `Sec-WebSocket-Protocol`; lockouts |
 | `/c/<secret>/mcp` (Canvas MCP) | internet | the secret path, rate limits |
-| everything else (`/health`, `/show`, `/remote`, `/tabs/*`, `/dash/pair/*`, other apps' sockets) | tailnet and loopback only | their own tokens |
+| everything else (`/health`, `/show`, `/remote`, `/vitals`, `/tabs/*`, `/dash/pair/*`, other apps' sockets) | tailnet and loopback only | their own tokens |
 
 ## How the public gate works (`bridge/public-gate.mjs`, `bridge/server.mjs`)
 

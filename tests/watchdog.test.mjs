@@ -62,5 +62,39 @@ ok(restarts(w) === 0 && /back up after 1 failed check/.test(w.log()), 'one misse
 w = rig('hub', { WD_FAILS: '2', WD_BUSY_GRACE_MS: '0' }); w.presence(true); dead = true;
 await w.run(ALIVE); await w.run(ALIVE);
 ok(restarts(w) === 1, 'with WD_FAILS=2 and WD_BUSY_GRACE_MS=0 it behaves as before: a restart at the second miss, glasses or not');
+
+// ---- the speech server (off unless WD_WHISPER_LABEL is set) ----
+let broken = true, clips = 0;
+const speech = createServer((req, res) => { req.resume(); req.on('end', () => { clips++; res.writeHead(200, { 'content-type': 'application/json' }); res.end(broken ? '{"error":"failed to process audio"}' : '{"text":""}'); }); });
+await new Promise((r) => speech.listen(0, '127.0.0.1', r));
+const HD = mkdtempSync(join(tmpdir(), 'wd-speech-')), HF = join(HD, 'speech.json');
+const heard = (fails, ago = 1000) => writeFileSync(HF, JSON.stringify({ fails, lastFailAt: Date.now() - ago, lastOkAt: 0 }));
+const W = { G2_SPEECH_HEALTH_FILE: HF, WD_WHISPER_URL: `http://127.0.0.1:${speech.address().port}/` }, ON = { ...W, WD_WHISPER_LABEL: 'com.example.whisper' };
+const kicks = (x) => x.lines().filter((l) => /would restart com\.example\.whisper/.test(l)).length;
+
+heard(9); w = rig('whisper', W); await w.run(ALIVE);
+ok(clips === 0 && kicks(w) === 0, 'speech: with no label set, nothing is sent and nothing is restarted');
+heard(2); w = rig('whisper', ON); await w.run(ALIVE);
+ok(clips === 0 && kicks(w) === 0, 'speech: two failed clips are not enough');
+heard(5, 3600000); await w.run(ALIVE); ok(clips === 0, 'speech: failures from an hour ago are not acted on');
+heard(3); await w.run(ALIVE); ok(clips === 1 && kicks(w) === 1, 'speech: three failed clips and a failed test clip: restarted once');
+heard(6); await w.run(ALIVE); ok(clips === 1 && kicks(w) === 1, 'speech: still inside the wait after a restart: left alone');
+broken = false; w = rig('whisper', { ...ON, WD_WHISPER_BACKOFF_MS: '0' }); heard(4); clips = 0; await w.run(ALIVE); await w.run(ALIVE);
+ok(clips === 1 && kicks(w) === 0 && /a test clip works: left alone/.test(w.log()), 'speech: the test clip works: no restart, and the same old failures are not looked at twice');
+broken = true; w = rig('whisper', ON); heard(4); await w.run({ domain: true, loaded: false });
+ok(kicks(w) === 0 && /no such service loaded; nothing restarted/.test(w.log()), 'speech: a service someone unloaded is not started again');
+w = rig('whisper', { ...ON, WD_WHISPER_BACKOFF_MS: '0', WD_WHISPER_MAX: '2' }); heard(4); dead = false; for (let i = 0; i < 5; i++) await w.run(ALIVE);
+ok(kicks(w) === 2 && w.lines().filter((l) => /Speech to text is down/.test(l)).length === 1, 'speech: after the last try it stops, and says so once');
+speech.close();
+
+// the waits and the memory between outages, without a server
+const { shouldProbe, afterProbe, newState, DEFAULTS } = await import('../watchdog/speech-check.mjs');
+{ let s = newState(), t = 1e12; const waits = [], bad = () => ({ fails: 3, lastFailAt: t });
+  for (let i = 0; i < 5; i++) { const r = afterProbe(s, false, t); s = r.st; waits.push((s.nextAt - t) / 60000); t = s.nextAt; }
+  ok(waits.join() === '2,4,8,16,32', `speech: each wait is twice the one before  [${waits.join()} min]`);
+  s = afterProbe(newState(), false, t).st; s = afterProbe(s, true, t + 60000).st; t += 90000;
+  ok(!shouldProbe(s, bad(), t) && shouldProbe(s, bad(), t + 60000), 'speech: works, then breaks again within the wait: no second restart until the wait is over');
+  t += 60000; ok(afterProbe(s, false, t).st.restarts === 2, 'speech: breaking again soon counts on');
+  ok(afterProbe(s, false, t + DEFAULTS.calmMs).st.restarts === 1, 'speech: after an hour of working it starts from the first step'); }
 srv.close();
 console.log(fail ? `${fail} FAILED` : 'ALL PASS'); process.exit(fail ? 1 : 0);

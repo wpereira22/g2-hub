@@ -61,7 +61,8 @@ async function phone(dash, song) {
 const logs = [];
 async function screen() {
   let said = '';
-  const dash = createDashboard({ transcribe: async () => said, log: (m) => logs.push(m) }), c = await phone(dash, 2);
+  let broken = false;
+  const dash = createDashboard({ transcribe: async () => { if (broken) throw new Error('whisper HTTP 500'); return said; }, log: (m) => logs.push(m) }), c = await phone(dash, 2);
   const hear = async (text, ms = 700) => { said = text; for (let i = 0; i < 4; i++) { c.audio(Buffer.alloc(6400)); await sleep(ms / 4); } };
   ok(/Amazing Grace/.test(txt(c, 2)) && /Tap = follow me · Swipe = scroll/.test(flat(c, 7)), `a song with lyrics offers to follow  [${flat(c, 7)}]`);
   await c.g('click', {}, 500);
@@ -78,6 +79,8 @@ async function screen() {
   await c.g('click', { index: 2 }, 300); c.deaf = true; await c.g('click', {}, 100); await c.g('click', {}, 300); c.deaf = false; c.ring(true); await sleep(300); ok(!/Listening/.test(c.text()), 'a late answer from the phone is not taken for a hold'); c.ring(false); await sleep(200);
   said = ''; await c.g('click', {}, 300); for (let i = 0; i < 24; i++) { c.audio(Buffer.alloc(6400)); await sleep(250); }
   ok(!c.mic && /No singing for a while/.test(txt(c, 7)), 'nobody sings for a long time: the microphone closes by itself');
+  broken = true; await c.g('click', {}, 300); for (let i = 0; i < 8; i++) { c.audio(Buffer.alloc(6400)); await sleep(250); }
+  ok(!c.mic && /Speech to text is not working/.test(txt(c, 7)), 'the speech server fails every clip: it says so within seconds and closes the microphone'); broken = false;
   c.deaf = true; await c.g('click', {}, 6800); ok(/did not open the microphone/.test(txt(c, 7)), 'the phone does not answer: it says so'); c.deaf = false;
   writeFileSync(join(tmp, 'menu.json'), JSON.stringify({ tabs: { follow: false } })); await sleep(300); await c.g('click', {}, 400);
   ok(!c.mic && /ready/.test(txt(c, 2)), 'menu.json can give every song the timed scroll back');

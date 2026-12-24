@@ -9,12 +9,17 @@
 // a restart needs 3 misses in a row; and a hub whose process is running with glasses connected is left alone until it
 // has been unresponsive for 3 minutes. Every restart that is held back is logged with the reason. The limits are
 // WD_HUB_TIMEOUT_MS, WD_FAILS and WD_BUSY_GRACE_MS. The launchd label is WD_HUB_LABEL (default com.example.g2-hub).
+//
+// Off unless WD_WHISPER_LABEL is set: the same care for the speech server. A server can be up and still fail every clip
+// (seen after a GPU reset), so "does it answer" is not enough. See speech-check.mjs for the rules.
 import { execFileSync } from 'node:child_process';
 import { readFileSync, writeFileSync, appendFileSync, mkdirSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { readConnector, connectorPath, HUB_URL } from '../bridge/canvas/config.mjs';
+import { HEALTH_FILE, SAMPLE_RATE, sendClip } from '../bridge/speech.mjs';
+import { DEFAULTS as SPEECH, newState, shouldProbe, afterProbe } from './speech-check.mjs';
 
 const HOME = homedir();
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -29,6 +34,10 @@ const HUB_PROBE = env.WD_HUB_URL || 'http://127.0.0.1:8799/';
 const ONLY = env.WD_ONLY || '';                                // tests: check one target only
 const FAKE_SVC = env.WD_FAKE_SVC ? JSON.parse(env.WD_FAKE_SVC) : null; // tests: what launchd would say
 const HUB_LABEL = env.WD_HUB_LABEL || 'com.example.g2-hub';
+const WHISPER_LABEL = env.WD_WHISPER_LABEL || '';               // empty = the speech check is off
+const WHISPER_PROBE = env.WD_WHISPER_URL || env.WHISPER_URL || 'http://127.0.0.1:8178/inference';
+const WHISPER_TIMEOUT_MS = Number(env.WD_WHISPER_TIMEOUT_MS || 20000);
+const SPEECH_CFG = { ...SPEECH, fails: Number(env.WD_WHISPER_FAILS || SPEECH.fails), backoffMs: Number(env.WD_WHISPER_BACKOFF_MS || SPEECH.backoffMs), maxRestarts: Number(env.WD_WHISPER_MAX || SPEECH.maxRestarts) };
 const DRY = process.argv.includes('--dry-run');
 const MAX_RESTARTS = 3;
 
@@ -138,6 +147,28 @@ for (const [key, t] of Object.entries(TARGETS)) {
   else if (!st.notified) {
     state.pending.push({ title: `${t.name} is down`, text: `${t.name} is down and ${MAX_RESTARTS} restarts did not bring it back. See ~/Library/Logs/g2-bridge/watchdog.log on the hub machine.` });
     st.notified = true;
+  }
+}
+
+// The speech server: up is not enough, it has to transcribe. Nothing here runs unless WD_WHISPER_LABEL names its service.
+if (WHISPER_LABEL && (!ONLY || ONLY === 'whisper')) {
+  const t = { name: 'Speech to text', domain: `gui/${process.getuid()}`, label: WHISPER_LABEL, sudo: false };
+  let health = null; try { health = JSON.parse(readFileSync(HEALTH_FILE, 'utf8')); } catch {}
+  const st = state.whisper = { ...newState(), ...state.whisper };
+  if (shouldProbe(st, health, now, SPEECH_CFG)) {
+    let ok = true, why = '';
+    try { await sendClip(WHISPER_PROBE, Buffer.alloc(SAMPLE_RATE * 2), { timeoutMs: WHISPER_TIMEOUT_MS }); } catch (e) { ok = false; why = e.name === 'TimeoutError' ? 'timed out' : e.message; }
+    const s = ok ? null : svc(t);
+    if (!ok && !s.loaded) { // someone unloaded it on purpose, or the label is wrong: starting it is not this script's call
+      if (!st.unloaded) log(`${t.label}: speech is failing (${why}) and launchd has no such service loaded; nothing restarted`);
+      st.unloaded = true;
+    } else {
+      const r = afterProbe(st, ok, now, SPEECH_CFG);
+      state.whisper = r.st;
+      log(`${t.label}: ${r.log}${why ? ` (${why}; ${health?.fails ?? '?'} clips failed in a row)` : ''}`);
+      if (r.restart) restart(t, s);
+      if (r.note) state.pending.push({ title: 'Speech to text is down', text: `The speech server fails every clip and ${SPEECH_CFG.maxRestarts} restarts did not help. Talking to the glasses will not work until it is looked at.` });
+    }
   }
 }
 

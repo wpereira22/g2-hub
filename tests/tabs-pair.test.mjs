@@ -60,3 +60,4 @@ test('the old code pairing still answers as before', async () => {
   assert.equal((await call(make(), '/tabs/pair/start')).code, 409); // no glasses app to show a code on
   assert.equal((await call(make(), '/tabs/status', { method: 'GET' })).code, 200);
 });
+test('status() answers', () => { assert.deepEqual(make().status(), { cached: 0 }); });

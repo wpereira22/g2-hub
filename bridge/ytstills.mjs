@@ -28,10 +28,13 @@ const fmt = (s) => { s = Math.max(0, Math.round(s)); const h = Math.floor(s / 36
  * Returns { title, url, duration, stills: [{path, t, label}] , dir } — caller removes dir when done.
  */
 export async function youtubeStills(target, opts = {}) {
+  const dir = mkdtempSync(join(tmpdir(), 'g2yt-'));
+  try { return await stillsInto(dir, target, opts); } catch (e) { cleanup(dir); throw e; } // a failed run must not leave the video behind
+}
+async function stillsInto(dir, target, opts) {
   const count = Math.max(1, Math.min(12, opts.count || 6));
   const isUrl = /^https?:\/\//i.test(String(target).trim());
   const query = isUrl ? String(target).trim() : `ytsearch1:${String(target).trim()}`;
-  const dir = mkdtempSync(join(tmpdir(), 'g2yt-'));
 
   // Metadata first (title, duration, chapters, resolved URL).
   const meta = JSON.parse((await run(YTDLP, ['-J', '--no-playlist', '--no-warnings', query], 60000)).out.trim().split('\n').pop());

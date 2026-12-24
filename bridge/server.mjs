@@ -11,6 +11,7 @@ import { homedir } from 'node:os';
 import { WebSocketServer } from 'ws';
 import { isPublic, clientIp, publicHttpAllowed, protocolToken, createGate } from './public-gate.mjs';
 import { createRemoteRoute } from './remote-route.mjs';
+import { createSpeech, SAMPLE_RATE } from './speech.mjs';
 import { renderForGlasses, SCREEN_W, SCREEN_H } from './glassimg.mjs';
 import { youtubeStills, cleanup as cleanupStills } from './ytstills.mjs';
 
@@ -23,7 +24,7 @@ const WHISPER_URL = process.env.WHISPER_URL || 'http://127.0.0.1:8178/inference'
 const TOKEN = process.env.BRIDGE_TOKEN || '';
 const REMOTE_TOKEN = process.env.REMOTE_TOKEN || '';
 const BRIDGE_URL = process.env.G2_BRIDGE_URL || `http://127.0.0.1:${PORT}`;
-const CLAUDE_BIN = process.env.CLAUDE_BIN || join(homedir(), '.local/bin/claude');
+const CLAUDE_BIN = process.env.CLAUDE_BIN || ''; // empty = the voice agent is off
 // The voice agent is a headless Claude Code session started in G2_AGENT_CWD (default: the home directory) with
 // --permission-mode bypassPermissions: all tools, no permission prompts. That is a lot of trust to give a speech
 // transcript; read the README's "Limits" before you run it, and point G2_AGENT_CWD somewhere small if unsure.
@@ -37,12 +38,15 @@ const SEND_INTERVAL_MS = 250; // ~4 updates/s
 const LIVE_INTERVAL_MS = 1500;
 const SESSION_IDLE_MS = 30 * 60 * 1000;
 const CLAUDE_TIMEOUT_MS = 30 * 60 * 1000; // long tasks with subagents
-const SAMPLE_RATE = 16000;
 const MAX_PCM_BYTES = SAMPLE_RATE * 2 * 120; // 2 minutes
 const MIN_PCM_BYTES = SAMPLE_RATE * 2 * 0.3; // 300 ms
 
 if (!TOKEN || TOKEN.length < 16) {
   console.error('BRIDGE_TOKEN missing or too short; refusing to start');
+  process.exit(1);
+}
+if (/^change-me/i.test(TOKEN)) { // the example file's value is long enough to pass the check above, and everyone can read it
+  console.error('BRIDGE_TOKEN is still the example value; make your own (openssl rand -hex 24)');
   process.exit(1);
 }
 if (REMOTE_TOKEN && (REMOTE_TOKEN.length < 16 || REMOTE_TOKEN === TOKEN)) {
@@ -104,14 +108,6 @@ function toAscii(s) {
     .replace(/[^\x0A\x20-\x7E]/g, '')
     .replace(/[ \t]+/g, ' ')
     .replace(/\n{3,}/g, '\n\n');
-}
-function cleanTranscript(s) {
-  return String(s || '')
-    .replace(/\[[^\]]*\]/g, ' ') // [BLANK_AUDIO], [Music], ...
-    .replace(/\([^)]*\)/g, ' ') // (wind blowing)
-    .replace(/\*[^*]*\*/g, ' ') // *laughs*
-    .replace(/\s+/g, ' ')
-    .trim();
 }
 function tail(s, n) {
   return s.length <= n ? s : '...' + s.slice(s.length - n + 3);
@@ -261,31 +257,19 @@ function addHistory(who, text) {
 }
 
 // ---------- whisper ----------
-function pcmToWav(pcm) {
-  const h = Buffer.alloc(44);
-  h.write('RIFF', 0); h.writeUInt32LE(36 + pcm.length, 4); h.write('WAVE', 8);
-  h.write('fmt ', 12); h.writeUInt32LE(16, 16); h.writeUInt16LE(1, 20); h.writeUInt16LE(1, 22);
-  h.writeUInt32LE(SAMPLE_RATE, 24); h.writeUInt32LE(SAMPLE_RATE * 2, 28);
-  h.writeUInt16LE(2, 32); h.writeUInt16LE(16, 34);
-  h.write('data', 36); h.writeUInt32LE(pcm.length, 40);
-  return Buffer.concat([h, pcm]);
-}
-async function transcribe(pcm) {
-  const fd = new FormData();
-  fd.append('file', new Blob([pcmToWav(pcm)], { type: 'audio/wav' }), 'audio.wav');
-  fd.append('response_format', 'json');
-  fd.append('temperature', '0.0');
-  const res = await fetch(WHISPER_URL, { method: 'POST', body: fd, signal: AbortSignal.timeout(30000) });
-  if (!res.ok) throw new Error(`whisper HTTP ${res.status}`);
-  const j = await res.json();
-  return cleanTranscript(j.text);
-}
+const speech = createSpeech({ url: WHISPER_URL });
+const transcribe = speech.transcribe;
 
 // ---------- claude ----------
 let session = { id: null, lastUsed: 0 };
 let current = null; // running claude child
 
 function askClaude(prompt) {
+  if (!CLAUDE_BIN) {
+    const off = 'The voice agent is off. Set CLAUDE_BIN on the hub to turn it on.';
+    addHistory('You', prompt); addHistory('Claude', off); convPage = 0; pushScreen(true);
+    return Promise.resolve(off);
+  }
   return new Promise((resolve) => {
     if (current) { try { current.kill('SIGTERM'); } catch {} current = null; }
     const resume = session.id && Date.now() - session.lastUsed < SESSION_IDLE_MS ? session.id : null;
@@ -411,7 +395,10 @@ function attachGlasses(ws) {
       const audio = pcm(); chunks = []; bytes = 0;
       if (audio.length < MIN_PCM_BYTES) { liveYou = ''; pushScreen(); return; }
       let t = '';
-      try { t = await transcribe(audio); } catch (e) { console.error('transcribe:', e.message); }
+      try { t = await transcribe(audio); } catch (e) {
+        console.error('transcribe:', e.message);
+        liveYou = ''; addHistory('Claude', 'I could not hear that: speech to text is not working. Try again in a minute.'); return pushScreen(true);
+      }
       liveYou = '';
       if (!t) { pushScreen(); return; }
       askClaude(t);
@@ -465,9 +452,13 @@ function readJson(req, limit = 64 * 1024) {
   });
 }
 
+/** The request's URL, or null when it is not one ("//", for example): `new URL` throws, and an uncaught throw here would end the hub. */
+function urlOf(req) { try { return new URL(req.url, 'http://localhost'); } catch { return null; } }
+
 const gate = createGate((m) => console.log(m));
 const server = http.createServer(async (req, res) => {
-  const url = new URL(req.url, 'http://localhost');
+  const url = urlOf(req);
+  if (!url) { res.writeHead(400, { 'content-type': 'text/plain; charset=utf-8' }); return res.end('bad request'); }
   // From the internet (Tailscale Funnel): only the paths that were already public; everything else is a bare 404.
   if (isPublic(req) && !publicHttpAllowed(url.pathname)) { res.writeHead(404, { 'content-type': 'text/plain; charset=utf-8' }); return res.end('not found'); }
   if (req.method === 'GET' && url.pathname === '/health') {
@@ -489,6 +480,11 @@ const server = http.createServer(async (req, res) => {
   if (url.pathname.startsWith('/dash/')) {
     if (!dashboardApp) return send(res, 503, { error: 'dashboard disabled' });
     try { return await dashboardApp.handleHttp(req, res, url, { readJson, send }); } catch (e) { return send(res, 500, { error: 'dashboard error' }); }
+  }
+  // Run state from a phone (heart rate from a watch): its own per-phone token; off unless "run" is in the Dashboard's menu.
+  if (url.pathname === '/vitals' || url.pathname.startsWith('/vitals/')) {
+    if (!dashboardApp) return send(res, 503, { error: 'dashboard disabled' });
+    try { return await dashboardApp.handleHttp(req, res, url, { readJson, send }); } catch (e) { return res.headersSent ? res.end() : send(res, 500, { error: 'dashboard error' }); }
   }
   // Guitar Tabs glasses app: voice search + tab download (its own paired token; never BRIDGE_TOKEN).
   if (url.pathname.startsWith('/tabs/')) {
@@ -614,7 +610,8 @@ async function toDashboard(text) {
 const wss = new WebSocketServer({ noServer: true, maxPayload: 1024 * 1024, handleProtocols: (protocols) => (protocols.has('dash.v1') ? 'dash.v1' : false) });
 const refuse = (socket, code, text) => { socket.write(`HTTP/1.1 ${code} ${text}\r\nConnection: close\r\n\r\n`); socket.destroy(); };
 server.on('upgrade', (req, socket, head) => {
-  const url = new URL(req.url, 'http://localhost');
+  const url = urlOf(req);
+  if (!url) return refuse(socket, 400, 'Bad Request');
   // From the internet (Tailscale Funnel): ONLY the Dashboard, ONLY with a public-marked token in the subprotocol header.
   if (isPublic(req)) {
     const ip = clientIp(req);

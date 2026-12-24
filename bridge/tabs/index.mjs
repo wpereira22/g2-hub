@@ -131,12 +131,12 @@ export function createTabSearch({ fetchPage = ugFetch } = {}) {
       return { id: `ug-${tab.id || sha(url).slice(0, 10)}`, title: String(tab.song_name || 'Untitled'), artist: String(tab.artist_name || ''), type: tab.type || '', text: ugToText(content, tv.meta || {}) };
     });
   }
-  return { search, getTab };
+  return { search, getTab, cached: () => cache.size };
 }
 
 export function createTabs({ transcribe, showCode, log = console.log, fetchPage = ugFetch, tsJson = tsJsonReal }) {
   let pending = null, pairHits = [], tailHits = [];
-  const { search, getTab } = createTabSearch({ fetchPage });
+  const { search, getTab, cached } = createTabSearch({ fetchPage });
 
   function tokens() { try { return JSON.parse(readFileSync(TOKENS_FILE, 'utf8')).tokens || []; } catch { return []; } }
   function checkToken(t) { if (!t || t.length < 20) return false; const h = sha(t); return tokens().some((x) => safeEq(x.sha256 || '', h)); }
@@ -250,5 +250,5 @@ export function createTabs({ transcribe, showCode, log = console.log, fetchPage 
     return send(res, 404, { error: 'not found' });
   }
 
-  return { handleHttp, checkToken, status: () => ({ cached: cache.size }) };
+  return { handleHttp, checkToken, status: () => ({ cached: cached() }) };
 }

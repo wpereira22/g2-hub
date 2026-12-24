@@ -6,7 +6,8 @@
 // control, messages, music, agent sessions, a run tracker and more) that are tied to one person's accounts and house,
 // so they are not published. What is here: the shell (pairing, tokens, the screen list, firmware lists, the top line,
 // drawing with change detection, hold-to-talk plumbing), the Tabs screen with auto-scroll and follow-along exactly as
-// it runs, and a small Notes screen that shows text pushed with POST /show. The Tabs methods, the list drawing, the
+// it runs, a small Notes screen that shows text pushed with POST /show, and a Run screen for ../vitals.mjs (new here, off
+// unless menu.json lists it). The Tabs methods, the list drawing, the
 // renderer and the pairing code are the original code; the Notes screen, the gesture router and attach() were cut
 // down for this version. See the README for what has and has not been run.
 //
@@ -23,6 +24,7 @@ import { createTabSearch, cleanQuery } from '../tabs/index.mjs';
 import { buildScroll, topAt, blockAt, BODY_LINES as TAB_LINES } from './tabs-layout.mjs'; // the Guitar Tabs app's own layout engine (generated from its source)
 import { canFollow, createFollower } from './tabs-follow.mjs';
 import { BUILTIN as TAB_BUILTIN } from './tabs-songs.mjs';
+import { createVitals, ago } from '../vitals.mjs';
 
 const TAILSCALE_BIN = process.env.TAILSCALE_BIN || '/usr/local/bin/tailscale';
 const CFG_DIR = process.env.DASH_CFG_DIR || join(homedir(), '.config/g2-dashboard');
@@ -34,7 +36,8 @@ const MAX_PCM_BYTES = SAMPLE_RATE * 2 * 120;
 const MIN_PCM_BYTES = SAMPLE_RATE * 2 * 0.3;
 const LIST_MAX = Number(process.env.DASH_LIST_MAX || 20); // items a firmware list holds
 const MAX_NOTES = 12;
-const NAMES = { tabs: 'Tabs', notes: 'Notes' };
+const NAMES = { tabs: 'Tabs', notes: 'Notes', run: 'Run' };
+const DEFAULT_MENU = ['tabs', 'notes']; // Run has to be asked for: listing it also turns on /vitals
 // The menu is a setting: list the screens in ~/.config/g2-dashboard/menu.json as {"list": ["tabs", "notes"]} (read again
 // within 5 seconds, no restart). The first one listed is what opens. "tabs": {"follow": false} turns follow-along off.
 const MENU_FILE = process.env.DASH_MENU_FILE || join(CFG_DIR, 'menu.json');
@@ -44,11 +47,14 @@ function menuList() {
   if (menuCache.list && Date.now() - menuCache.at < 5000) return menuCache.list;
   let list = null;
   try { const j = JSON.parse(readFileSync(MENU_FILE, 'utf8')); if (Array.isArray(j?.list)) list = j.list; } catch {}
-  list = [...new Set((list || MENU_SCREENS).map((x) => String(x).trim().toLowerCase()).filter((x) => MENU_SCREENS.includes(x)))];
-  if (!list.length) list = [...MENU_SCREENS];
+  list = [...new Set((list || DEFAULT_MENU).map((x) => String(x).trim().toLowerCase()).filter((x) => MENU_SCREENS.includes(x)))];
+  if (!list.length) list = [...DEFAULT_MENU];
   menuCache = { at: Date.now(), list };
   return list;
 }
+const runInMiles = () => { try { return JSON.parse(readFileSync(MENU_FILE, 'utf8'))?.run?.units !== 'km'; } catch { return true; } };
+const ASK_GUARD_MS = 1000; // a tap in the first second was meant for the screen that was there before the question
+const clock = (s) => { s = Math.max(0, Math.floor(s)); const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), x = String(s % 60).padStart(2, '0'); return h ? `${h}:${String(m).padStart(2, '0')}:${x}` : `${m}:${x}`; };
 const MENU = [{ id: 1, name: 'Refresh' }];
 
 const tooLittle = (t) => (String(t || '').match(/[\p{L}\p{N}]/gu) || []).length < 4;
@@ -82,6 +88,16 @@ export function createDashboard({ transcribe, showCode = () => false, log = cons
   const PRESENCE_FILE = process.env.DASH_PRESENCE_FILE || join(CFG_DIR, 'presence.json');
   const presence = () => { try { writeSecret(PRESENCE_FILE, JSON.stringify({ connected: sessions.size > 0, at: new Date().toISOString() })); } catch {} };
 
+  // ---------- Run: what a phone posts to /vitals ----------
+  const vitals = createVitals({ tokensFile: join(CFG_DIR, 'vitals-phones.json'), writeSecret, log, glasses: () => sessions.size,
+    showing: () => [...sessions].some((s) => s.panel() === 'run'), changed: () => { for (const s of sessions) s.vitalsChanged(); } });
+  // Ages and the running clock move between posts, and a question on the glasses runs out: look again every 5 seconds.
+  let runTick = null;
+  const runTicking = () => {
+    if (sessions.size && !runTick) { runTick = setInterval(() => { for (const s of sessions) s.vitalsChanged(); }, 5000); runTick.unref?.(); }
+    if (!sessions.size && runTick) { clearInterval(runTick); runTick = null; }
+  };
+
   // ---------- Tabs: Guitar Tabs as a Dashboard screen ----------
   // This is the same library, layout engine and song search, drawn by the hub
   // like every other Dashboard screen, so nothing new is installed on the phone.
@@ -95,7 +111,7 @@ export function createDashboard({ transcribe, showCode = () => false, log = cons
   // the wearer to sing; whisper writes down the last few seconds, tabs-follow.mjs finds the words in the lyrics, and the sheet moves
   // to that line (or to the next, once a line is sung). What is sung stays on the hub, in memory, for a few seconds.
   // Tabs without lyrics keep the timed scroll. menu.json "tabs": {"follow": false} gives it back to every song.
-  const FOLLOW = { everyMs: Number(process.env.DASH_FOLLOW_EVERY_MS || 700), maxS: 10, openMs: 6000, quietMs: 8000, idleMs: Number(process.env.DASH_FOLLOW_IDLE_MS || 6 * 60000) };
+  const FOLLOW = { everyMs: Number(process.env.DASH_FOLLOW_EVERY_MS || 700), maxS: 10, maxErrors: 5, openMs: 6000, quietMs: 8000, idleMs: Number(process.env.DASH_FOLLOW_IDLE_MS || 6 * 60000) };
   const tabsFollowOn = () => { try { return JSON.parse(readFileSync(MENU_FILE, 'utf8'))?.tabs?.follow !== false; } catch { return true; } };
   const TAB_SPEED = { min: 0.25, max: 3, step: 0.05 };
   const tabSearch = createTabSearch(tabsFetchPage ? { fetchPage: tabsFetchPage } : {});
@@ -276,12 +292,17 @@ export function createDashboard({ transcribe, showCode = () => false, log = cons
         this.tabsTrim(f);
         const at = f.total, hand = f.hand, text = await transcribe(Buffer.concat(f.pcm, f.bytes));
         if (t.follow !== f || f.hand !== hand) return; // stopped, or the sheet was moved by hand meanwhile
+        f.errs = 0;
         const r = f.m.hear(text);
         if (r.jump) { f.pcm = []; f.bytes = 0; f.marks = []; f.m.cut(); f.base = f.m.pos; }
         else { f.marks.push({ at, pos: f.m.pos, exact: r.matched }); if (f.marks.length > 60) f.marks.shift(); }
         if (r.moved || r.matched) f.hitAt = Date.now();
         if (r.moved) { f.moves++; f.tries = 1; t.beat = t.sc.blocks[f.m.block].beat; this.render(); }
-      } catch (e) { if (!f.err) { f.err = true; log(`dashboard: tabs follow transcribe ${e.message}`); } } finally { f.busy = false; }
+      } catch (e) {
+        if (!f.err) { f.err = true; log(`dashboard: tabs follow transcribe ${e.message}`); }
+        f.errs = (f.errs || 0) + 1; // a broken speech server is not "no singing": say what it is, and soon
+        if (f.errs >= FOLLOW.maxErrors && t.follow === f) say('speech to text failed', 'Speech to text is not working. Tap to try again.');
+      } finally { f.busy = false; }
     }
     /** Paused: step to the start of the next or the previous system / line pair. */
     tabsNudge(delta) {
@@ -373,7 +394,46 @@ export function createDashboard({ transcribe, showCode = () => false, log = cons
       const foot = this.level ? (pages > 1 ? `page ${this.notePage + 1} of ${pages}  ·  Swipe = page  ·  Double tap = back` : 'Double tap = back') : 'Tap = read';
       return { text: trim([this.header(st.notes.length > 1 ? `${st.notes.length} notes` : '', (this.level && n.title) || undefined), '', ...body, foot]) };
     }
-    view() { return this.panel() === 'tabs' ? this.viewTabs() : this.viewNotes(); }
+    // ---- Run ----
+    /** "Allow this phone?" covers whatever is on the glasses until it is answered or runs out. */
+    asking() {
+      const a = menuList().includes('run') ? vitals.pending() : null;
+      if (a && this.askId !== a.id) { this.askId = a.id; this.askAt = Date.now(); }
+      if (!a) this.askId = null;
+      return a;
+    }
+    onAsk(a, g) {
+      if (Date.now() - this.askAt < ASK_GUARD_MS || (g !== 'click' && g !== 'double')) return;
+      const yes = g === 'click', done = vitals.answer(a.id, yes);
+      this.fl = null; this.flash(!done ? 'That did not work. Try again on the phone.' : yes ? 'Phone allowed' : 'Phone refused', 4000);
+    }
+    /** Draw again only if it can be seen: the Run screen, the question, or the question going away. */
+    vitalsChanged() { const was = this.askId, a = this.asking(); if (a || was || this.panel() === 'run') this.render(); }
+    viewAsk(a) {
+      const T = (id, x, y, w, h, text, o = {}) => ({ id, x, y, w, h, text: text || ' ', pad: 0, ...o });
+      const code = `${a.code.slice(0, 3)} ${a.code.slice(3)}`, body = ['', fit(`"${a.device}" wants to send your run`, 520), 'and heart rate to these glasses.', '', `Its screen must show:   ${code}`], foot = 'Tap = allow  ·  Double tap = no';
+      return { text: ['Allow this phone?', ...body, '', foot].join('\n'), rawTexts: [T(1, 0, 0, 576, 288, ' ', { capture: true }), T(2, 20, 6, 540, 30, 'Allow this phone?'), T(4, 20, 40, 540, 170, body.join('\n')), T(7, 20, 252, 540, 30, foot, { color: 3 })] };
+    }
+    /** Five lines that never move or disappear. A value that is missing is a dash, and heart rate says why. */
+    viewRun() {
+      const T = (id, x, y, w, h, text, o = {}) => ({ id, x, y, w, h, text: text || ' ', pad: 0, ...o });
+      const { live: p, quiet_s: quiet, last } = vitals.current(), miles = runInMiles(), unit = miles ? 1609.344 : 1000, now = Date.now();
+      const dist = (m) => (m === null || m === undefined ? '--' : (Math.floor(m / unit * 100) / 100).toFixed(2)), u = miles ? 'mi' : 'km';
+      const head = this.header(p?.state === 'paused' ? 'paused' : '');
+      const line = (foot) => (this.flashMsg && now < this.flashMsg.until ? `▶ ${this.flashMsg.text}` : foot);
+      if (!p) {
+        const body = ['Start a run on your phone.', '', last ? `Last run:  ${dist(last.distance_m)} ${u}${last.elapsed_s === null ? '' : `  in  ${clock(last.elapsed_s)}`}` : ''], foot = line(' ');
+        return { text: [head, '', ...body, '', foot].join('\n'), rawTexts: [T(1, 0, 0, 576, 288, ' ', { capture: true }), T(2, 14, 2, 552, 34, head), T(4, 40, 80, 500, 100, body.join('\n')), T(7, 14, 256, 548, 30, fit(foot, 540), { color: 3 })] };
+      }
+      const moving = p.state === 'running' && !quiet ? (now - p.at) / 1000 : 0; // the clock runs on between posts, and stops when the phone goes quiet
+      const pace = p.pace_s_per_km === null ? '--' : `${clock(p.pace_s_per_km * unit / 1000)} /${u}`;
+      const names = ['HEART', 'PACE', miles ? 'MILES' : 'KM', 'TIME', 'STEPS'];
+      const values = [vitals.heart(p).text, pace, dist(p.distance_m), p.elapsed_s === null ? '--' : clock(p.elapsed_s + moving), p.steps_per_min === null ? '--' : `${Math.round(p.steps_per_min)} /min`];
+      const foot = line(quiet ? `Phone last heard ${ago(quiet)}` : ' ');
+      return { text: [head, '', ...names.map((n, i) => `${n}   ${values[i]}`), '', foot].join('\n'),
+        rawTexts: [T(1, 0, 0, 576, 288, ' ', { capture: true }), T(2, 14, 2, 552, 34, head), T(3, 40, 66, 130, 150, names.join('\n'), { color: 3 }), T(4, 190, 66, 370, 150, values.join('\n')), T(7, 14, 256, 548, 30, fit(foot, 540), { color: 3 })] };
+    }
+    view() { const a = this.asking(); if (a) return this.viewAsk(a); const p = this.panel(); return p === 'tabs' ? this.viewTabs() : p === 'run' ? this.viewRun() : this.viewNotes(); }
 
     render(force = false) {
       this.shownList = '';
@@ -455,7 +515,8 @@ export function createDashboard({ transcribe, showCode = () => false, log = cons
           const t = this.tb || (this.tb = {});
           if (audio.length < MIN_PCM_BYTES) return this.flash('Too short. Hold, say a song name, let go.', 4000);
           t.searching = true; this.status = { text: 'Searching…' }; this.render();
-          let said = ''; try { said = await transcribe(audio); } catch (e) { log(`dashboard: transcribe ${e.message}`); }
+          let said = '';
+          try { said = await transcribe(audio); } catch (e) { log(`dashboard: transcribe ${e.message}`); t.searching = false; this.status = null; return this.flash('Speech to text is not working. Try again in a minute.', 6000); }
           const q = cleanQuery(clean(said || '').replace(/\[(BLANK_AUDIO|blank_audio|silence|music)\]|\((silence|music|blank audio)\)/gi, ' '));
           if (!q || tooLittle(q)) { t.searching = false; this.status = null; return this.flash("Didn't catch a song name.", 4000); }
           try {
@@ -478,7 +539,7 @@ export function createDashboard({ transcribe, showCode = () => false, log = cons
 
   function attach(ws, { dry = false } = {}) {
     const s = new Session(ws, dry);
-    sessions.add(s); presence();
+    sessions.add(s); presence(); runTicking();
     log(`dashboard: app connected${dry ? ' (dry run)' : ''}; ${sessions.size} session(s)`);
     // Keepalive: a protocol ping every 20 s; a socket that misses two is closed so the app reconnects at once
     // instead of sitting on a dead connection until TCP gives up.
@@ -501,6 +562,7 @@ export function createDashboard({ transcribe, showCode = () => false, log = cons
       }
       else if (msg.type === 'gesture') {
         s.lastInput = Date.now();
+        const a = s.asking(); if (a) { s.onAsk(a, String(msg.gesture)); return; }
         if (msg.gesture === 'click' && Number.isInteger(msg.index) && s.fl?.pick) { const f = s.fl; f.hl = msg.index; void Promise.resolve(f.pick(msg.index)).catch((e) => log(`dashboard: pick ${e.message}`)).finally(() => s.render()); return; }
         void s.onGesture(String(msg.gesture)).catch((e) => log(`dashboard: gesture ${e.message}`));
       }
@@ -510,7 +572,7 @@ export function createDashboard({ transcribe, showCode = () => false, log = cons
       else if (msg.type === 'foreground') s.render(true);
       else if (msg.type === 'log' && typeof msg.msg === 'string') log(`dashboard glasses: ${clean(msg.msg).slice(0, 200)}`);
     });
-    ws.on('close', (code) => { clearInterval(ka); clearTimeout(firstDraw); clearTimeout(s.ft); s.tabsStop(); sessions.delete(s); presence(); log(`dashboard: app disconnected (code ${code}); ${sessions.size} session(s)`); });
+    ws.on('close', (code) => { clearInterval(ka); clearTimeout(firstDraw); clearTimeout(s.ft); s.tabsStop(); sessions.delete(s); presence(); runTicking(); log(`dashboard: app disconnected (code ${code}); ${sessions.size} session(s)`); });
     ws.on('error', () => {});
     return s;
   }
@@ -567,8 +629,9 @@ export function createDashboard({ transcribe, showCode = () => false, log = cons
   }
 
 
-  async function handleHttp(req, res, url, { send }) {
+  async function handleHttp(req, res, url, { readJson, send }) {
     const path = url.pathname;
+    if (path === '/vitals' || path.startsWith('/vitals/')) return menuList().includes('run') ? vitals.handle(req, res, url, { readJson, send }) : send(res, 404, { error: 'not found' });
     if (path === '/dash/pair/tailnet') {
       const o = String(req.headers.origin || '');
       res.setHeader('access-control-allow-origin', o && !/^https?:\/\//i.test(o) ? o : /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$|^https:\/\/([a-z0-9-]+\.)*(evenrealities|evenhub|even-realities)\.[a-z]+$/i.test(o) ? o : 'null');

@@ -12,9 +12,9 @@ const BRIDGE_URL = (process.env.G2_BRIDGE_URL || 'http://127.0.0.1:8799').replac
 
 function loadToken() {
   if (process.env.BRIDGE_TOKEN) return process.env.BRIDGE_TOKEN;
-  // MCP children may not inherit the full environment; fall back to the .env file.
+  // MCP children may not inherit the full environment; fall back to the hub's env file (config/hub.env.example).
   try {
-    const env = readFileSync(join(homedir(), 'g2-bridge', '.env'), 'utf8');
+    const env = readFileSync(process.env.G2_ENV_FILE || join(homedir(), '.config/g2-hub.env'), 'utf8');
     const m = env.match(/^BRIDGE_TOKEN=(.+)$/m);
     if (m) return m[1].trim();
   } catch {}
@@ -55,7 +55,7 @@ const MODE = z.enum(['photo', 'bitmap', 'flat']).optional()
 
 server.tool(
   'show_image',
-  'Show a picture on the G2 glasses (576x288, 16 shades of green). Accepts a local file path on the Mac Mini, an http(s) image URL, or a data: URL. The image is fitted, contrast-stretched and dithered automatically. Optional caption (short) appears under it.',
+  'Show a picture on the G2 glasses (576x288, 16 shades of green). Accepts a local file path on the hub's computer, an http(s) image URL, or a data: URL. The image is fitted, contrast-stretched and dithered automatically. Optional caption (short) appears under it.',
   {
     source: z.string().min(1).describe('File path, http(s) URL or data: URL of the image (or a video file, with seek)'),
     caption: z.string().max(120).optional().describe('Short caption shown under the image'),

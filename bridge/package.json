@@ -2,6 +2,7 @@
   "name": "g2-hub",
   "version": "0.1.0",
   "private": true,
+  "license": "MIT",
   "type": "module",
   "description": "Hub for Even Realities G2 glasses: draws every screen, runs the MCP connectors",
   "main": "server.mjs",
@@ -16,6 +17,6 @@
     "@evenrealities/pretext": "0.1.4",
     "@modelcontextprotocol/sdk": "^1.0.0",
     "ws": "^8.18.0",
-    "zod": "^3.23.8"
+    "zod": "^4.6.7"
   }
 }

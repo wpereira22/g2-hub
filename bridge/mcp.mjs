@@ -55,7 +55,7 @@ const MODE = z.enum(['photo', 'bitmap', 'flat']).optional()
 
 server.tool(
   'show_image',
-  'Show a picture on the G2 glasses (576x288, 16 shades of green). Accepts a local file path on the hub's computer, an http(s) image URL, or a data: URL. The image is fitted, contrast-stretched and dithered automatically. Optional caption (short) appears under it.',
+  'Show a picture on the G2 glasses (576x288, 16 shades of green). Accepts a local file path on the hub\'s computer, an http(s) image URL, or a data: URL. The image is fitted, contrast-stretched and dithered automatically. Optional caption (short) appears under it.',
   {
     source: z.string().min(1).describe('File path, http(s) URL or data: URL of the image (or a video file, with seek)'),
     caption: z.string().max(120).optional().describe('Short caption shown under the image'),

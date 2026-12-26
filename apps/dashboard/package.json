@@ -2,6 +2,7 @@
   "name": "g2-dashboard",
   "version": "1.4.4",
   "private": true,
+  "license": "MIT",
   "type": "module",
   "scripts": {
     "dev": "vite --host 127.0.0.1 --port 5203 --strictPort",
